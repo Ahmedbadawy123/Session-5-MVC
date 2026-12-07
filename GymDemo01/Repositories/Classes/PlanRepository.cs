@@ -23,7 +23,7 @@ namespace GymSystemDemo.Repositories.Classes
         {
             return await dbContext.Plans.FindAsync([id], cancellationToken:ct); // [id] -> To Return In Array
         }
-
+        
         public async Task<int> UpdateAsync(CancellationToken ct = default)
         {
             try
@@ -36,6 +36,15 @@ namespace GymSystemDemo.Repositories.Classes
                 Console.WriteLine(ex.Message);
                 return 0;
             }
+        }
+      
+        //Task<Plan> IPlanRepository.GetPlanByIdAsync(int id)
+        //{
+        //    return dbContext.Plans.FirstOrDefaultAsync(P => P.Id == id);
+        //}
+        public async Task<Plan> GetPlanByIdAsync(int id)
+        {
+            return await dbContext.Plans.FirstOrDefaultAsync(P => P.Id == id);
         }
     }
 }

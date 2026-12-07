@@ -2,6 +2,7 @@
 using GymDemo01.Entities;
 using GymSystemDemo.Repositories.Classes;
 using GymSystemDemo.Repositories.Interfaces;
+using GymSystemDemo.Services.Interfaces;
 using GymSystemDemo.ViewModels.Plan;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,102 +15,85 @@ namespace GymSystemDemo.Controllers
     {
         private readonly IPlanRepository planRepo;
         private readonly IMembershipRepository membershipRepo;
+        private readonly IPlanService planService;
 
-        public PlanController(IPlanRepository PlanRepo , IMembershipRepository membershipRepo)
+        public PlanController(IPlanService planService)
         {
-            planRepo = PlanRepo;
-            this.membershipRepo = membershipRepo;
+            this.planService = planService;
         }
 
-        public async Task<IActionResult> Index() // The Task Make A Mark That It's Async
+        #region Get All Plans
+
+        public async Task<IActionResult> Index(CancellationToken ct) // The Task Make A Mark That It's Async
         {
-            var plans = await planRepo.GetAllAsync(); // -> Goes To IPlanRepository
-            var planVM = plans.Select(P => new PlanViewModel()
-            {
-                Id = P.Id,
-                Name = P.Name,
-                Description = P.Description,
-                DurationDays = P.DurationDays,
-                Price = P.Price,
-                IsActive = P.InActive
-            });
-            return View(planVM); // View(Model)
+            var planVM = await planService.GetAllPlanAsync(ct); // Call The Service Method To Get All Plans  
+            return View(planVM); 
         }
+
+        #endregion 
 
         #region Edit Action
         [HttpGet]
-        public async Task<IActionResult> Edit(int id, CancellationToken ct = default) 
+        public async Task<IActionResult> Edit(int id, CancellationToken ct = default)  
         {
-            var plan = await planRepo.GetByIdAsync(id, ct);
-            if (plan == null || !plan.InActive)
+            var planVM = await planService.GetPlanToUpdateAsync(id, ct); // Call The Service Method To Get The Plan To Update
+            if (planVM == null)
             {
-                // Error Message -> Session05
+                TempData["ErrorMessage"] = "This Plan Cannot Be Updated !.";
                 return RedirectToAction(nameof(Index));
             }
-
-            // You Cannot Update Plan Already Has Active Memberships
-            // Has Memeberships Or NOT ?
-            var HasMemberships = await membershipRepo
-                .AnyAsync(M => M.PlanId == id && M.EndDate > DateTime.Now, ct); // The Expression Delegate
-            if (HasMemberships)
-            {
-                // Error Message -> Session05
-                return RedirectToAction(nameof(Index));
-            }
-
-            EditPlanViewModel PlanVM = new EditPlanViewModel()
-            {
-                Name = plan.Name,
-                Price = plan.Price,
-                Description = plan.Description,
-                DurationDays = plan.DurationDays
-
-            };
-
-            return View(PlanVM);
+            return View(planVM);
         }
+       
         [HttpPost]
         public async Task<IActionResult> Edit(int id , EditPlanViewModel plan, CancellationToken ct)
         {
-            // Get The Plan From Source [Database]
-            var planDB = await planRepo.GetByIdAsync(id);
-            if (planDB == null || !planDB.InActive)
+            if (!ModelState.IsValid) return View(plan); // Model Validation
+        
+            var result = await planService.UpdatePlanAsync(id, plan, ct); // Call The Service Method To Update The Plan
+            if (result) // Updated Successfully
             {
-                // Error Message -> Session05
+                TempData["SuccessMessage"] = "Plan Updated Successfully.";
                 return RedirectToAction(nameof(Index));
             }
-            var HasMemberships = await membershipRepo
-              .AnyAsync(M => M.PlanId == id && M.EndDate > DateTime.Now, ct); // The Expression Delegate
-            if (HasMemberships)
+            else // Failed To Update
             {
-                // Error Message -> Session05
-                return RedirectToAction(nameof(Index));
+                // Model Error 
+                ModelState.AddModelError(string.Empty, "Failed To Update The Plan , Try Again later...");
+                return View(plan);
             }
-
-            // Ready To Update
-            // Updated Local [App]
-            // Manual Mapping :
-            planDB.Price = plan.Price;
-            planDB.Description = plan.Description;
-            planDB.DurationDays = plan.DurationDays;
-            planDB.UpdatedAt = DateTime.Now;
-
-            // Update on Database -> SaveChanges() -> DbContext -> Repo
-            var result = await planRepo.UpdateAsync(ct);
-            if (result > 0)
-            {
-                // Succes Message 
-                return RedirectToAction(nameof(Index));
-            }
-
-            // Model Error 
-            ModelState.AddModelError(string.Empty, "Failed To Update The Plan , Try Again later...");
-            return View(plan); 
         }
+        #endregion
+
+        #region Active And Deactive Plan
+        [HttpPost]
+        public async Task<IActionResult> ToggleStatus(int id, CancellationToken ct = default)
+        {
+            var result = await planService.ToggleActivationAsync(id, ct);
+            if (result)
+                TempData["SuccessMessage"] = "Plan Status Changed Successfully.";
+            else
+                TempData["ErrorMessage"] = "Failed To Change Plan Status.";
+            return RedirectToAction(nameof(Index));
+        }
+
         #endregion
 
     }
 }
+
 // Repository Pattern :
 // Depends On Abstraction (IPlan Repository) , Not Implementation.
 // Plan Controller -> IPlan Repository -> Plan Repository.
+#region Views Types (ViewData, ViewBag, TempData)
+
+// ViewData 
+//ViewData["Data"] = "Hello From ViewData";
+
+// ViewBag (Similar To ViewData But Different Syntax)
+//ViewBag.Data = "Hello From ViewBag";
+
+// TempData
+//TempData["Data"] = "Hello From TempData";
+
+#endregion
